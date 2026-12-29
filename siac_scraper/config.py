@@ -86,6 +86,7 @@ class Tiempos:
     boton_total: float = 2            # que el recuadro Total Activas / No Activas esté clicable
     popup_detalle: float = 2          # que aparezca el detalle de líneas tras cada forma de clic
     tras_numero: float = 2            # espera en SIAC tras clicar el número del detalle
+    estado_cuenta: float = 8          # que la pestaña Estado de Cuenta muestre montos y movimientos
     cierre_alerta: float = 3          # que la alerta se cierre tras Aceptar
     entre_busquedas: float = 1.5      # pausa antes de reabrir SIAC para el siguiente RUC
 
@@ -94,7 +95,7 @@ class Tiempos:
 class Lote:
     """Archivos de entrada y salida, y límites para recuperarse de caídas."""
 
-    excel: Path = DIR_DATOS / "80k.xlsx"
+    excel: Path = DIR_DATOS / "FPP_SOLO_RUC_2026-11-20.xlsx"
     hoja: Union[int, str] = 0                 # índice o nombre de la hoja
     columna: Union[None, int, str] = None     # None = autodetecta (RUC/documento/DNI)
     resultados: Path = DIR_DATOS / "resultado_rucs.csv"

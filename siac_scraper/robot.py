@@ -20,6 +20,7 @@ import logging
 import time
 
 from siac_scraper.config import Config
+from siac_scraper.divisor import dividir
 from siac_scraper.metricas import calcular, reporte
 from siac_scraper.navegador.driver import NavegadorCerrado
 from siac_scraper.resultados import BLOQUEO, ESTADOS, FALLO, OK, SIN_DATOS, ArchivoResultados, Resultado
@@ -69,7 +70,8 @@ class Robot:
         """Consulta todos los RUCs y guarda cada resultado en el CSV.
 
         Si el navegador se cierra a mitad, lo abre de nuevo desde cero (portal -> credenciales
-        -> SIAC) y retoma desde el último RUC del CSV.
+        -> SIAC) y retoma desde el último RUC del CSV. Al detenerse (termine bien, se caiga o
+        se interrumpa) separa el CSV en válidos y vacíos.
 
         Parámetros:
             rucs: lista ordenada de RUCs.
@@ -85,6 +87,14 @@ class Robot:
             log.warning("No hay RUCs que consultar.")
             return
         self.resultados.preparar()
+        try:
+            self._pasadas(rucs, reanudar)
+        finally:
+            self.separar_resultados()         # también si se detuvo por un error o con Ctrl+C
+
+    def _pasadas(self, rucs, reanudar):
+        """Repite ``_pasada`` con un navegador nuevo cada vez que se cae, hasta terminar o
+        hasta agotar ``max_reinicios_sin_avance`` (ver ``ejecutar``)."""
         maximo = self.cfg.lote.max_reinicios_sin_avance
         sin_avance = 0
         while True:
@@ -217,6 +227,21 @@ class Robot:
             self.sesion.cerrar()
 
     # --------------------------- resúmenes ---------------------------
+    def separar_resultados(self):
+        """Escribe ``rucs_validos.csv`` y ``rucs_vacios.csv`` junto al CSV (ver ``divisor``).
+
+        Nunca lanza: se llama también cuando el robot se detiene por un error, y no debe
+        tapar ese error. Si falla (ej. uno de los archivos está abierto en Excel), lo avisa
+        en el log."""
+        if not self.resultados.ruta.exists():
+            return
+        try:
+            dividir(self.resultados.ruta)
+        except Exception as e:
+            log.warning("No pude separar válidos y vacíos (%s: %s). Si alguno de los archivos está "
+                        "abierto en Excel, ciérralo y ejecuta: python -m siac_scraper dividir",
+                        type(e).__name__, e)
+
     def registrar_metricas(self, max_listado=20):
         """Escribe en el log el resumen del CSV (válidos, vacíos, bloqueados y motivos)."""
         for linea in reporte(calcular(self.resultados), self.resultados.ruta.name, max_listado):

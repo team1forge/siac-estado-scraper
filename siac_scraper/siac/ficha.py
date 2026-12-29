@@ -18,17 +18,22 @@ log = logging.getLogger(__name__)
 # arguments[0] = {campo: [etiquetas...]}. Para cada campo prueba sus etiquetas en orden;
 # compara el texto exacto del elemento (sin tildes ni mayúsculas) y devuelve el texto del
 # elemento siguiente, o del siguiente de su padre (cuando la etiqueta está en un <b> dentro
-# de la celda). Ignora los elementos ocultos (offsetParent null).
-_JS_DATOS_CLIENTE = r"""
-const norm = s => (s || '').replace(/\s+/g, ' ').trim().toLowerCase()
-                           .normalize('NFD').replace(/[̀-ͯ]/g, '');
+# de la celda); si ese elemento no tiene texto, el valor de su <input>. Ignora los elementos
+# ocultos (offsetParent null), como los de una pestaña que no está abierta.
+_JS_ETIQUETAS = r"""
+const compacta = s => (s || '').replace(/\s+/g, ' ').trim();
+const norm = s => compacta(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const els = document.querySelectorAll('td,th,label,dt,dd,div,span,strong,b,p');
+function texto(el) {
+  const campo = el.matches('input,textarea') ? el : el.querySelector('input,textarea');
+  return compacta(el.innerText) || compacta(campo && campo.value);
+}
 function valor(etiquetas) {
   for (const et of etiquetas) {
     for (const el of els) {
       if (!el.offsetParent || norm(el.innerText) !== et) continue;
       const sib = el.nextElementSibling || (el.parentElement && el.parentElement.nextElementSibling);
-      const v = sib ? sib.innerText.replace(/\s+/g, ' ').trim() : '';
+      const v = sib ? texto(sib) : '';
       if (v) return v;
     }
   }
@@ -38,6 +43,22 @@ const out = {};
 for (const [campo, etiquetas] of Object.entries(arguments[0])) out[campo] = valor(etiquetas);
 return out;
 """
+
+
+def leer_etiquetas(driver, etiquetas):
+    """Lee los pares "etiqueta: valor" visibles en la ventana actual.
+
+    Parámetros:
+        etiquetas: ``{campo: [etiquetas posibles...]}``, en minúsculas y sin tildes.
+
+    Devuelve:
+        ``{campo: valor}`` ("" en los que no aparecieron), o {} si la página no se pudo leer
+        (se está pintando).
+    """
+    try:
+        return driver.execute_script(_JS_ETIQUETAS, etiquetas) or {}
+    except Exception:
+        return {}
 
 
 def leer_datos_cliente(driver, timeout):
@@ -53,10 +74,7 @@ def leer_datos_cliente(driver, timeout):
     fin = time.time() + timeout
     datos = {}
     while time.time() < fin:
-        try:
-            datos = driver.execute_script(_JS_DATOS_CLIENTE, ETIQUETAS_CLIENTE) or {}
-        except Exception:
-            pass                              # la página aún se está pintando
+        datos = leer_etiquetas(driver, ETIQUETAS_CLIENTE) or datos   # {} = aún se está pintando
         if datos.get("cliente"):
             break
         time.sleep(1)

@@ -11,6 +11,11 @@ from dataclasses import dataclass, field
 from siac_scraper.resultados import (BLOQUEADO, BLOQUEO, CAMPOS_CLIENTE, ESTADO_RUC, ESTADOS, FALLO, OK,
                                      SIN_DATOS, VACIO, VALIDO, ArchivoResultados)
 
+# Campos que se cuentan en "Válidos sin": los del cliente (menos el nombre, que todo válido
+# tiene), los montos del estado de cuenta y el documento de la factura (si hubo factura)
+CAMPOS_REVISADOS = ([c for c in CAMPOS_CLIENTE if c != "cliente"]
+                    + ["monto_disputa", "deuda_castigada", "factura"])
+
 
 @dataclass
 class Metricas:
@@ -33,14 +38,13 @@ class Metricas:
 
 def calcular(archivo: ArchivoResultados) -> Metricas:
     """Agrupa los RUCs del CSV por estado y cuenta, de los válidos, cuántos vinieron sin
-    cada dato (contacto, teléfono...)."""
+    cada dato (contacto, teléfono, monto de disputa, factura...)."""
     ultimos = archivo.ultimo_por_ruc()
     por_estado = {e: [] for e in ESTADOS}
     for r in ultimos.values():
         # setdefault: también agrupa estados desconocidos (ej. de una versión vieja del robot)
         por_estado.setdefault(r.estado, []).append(r)
-    incompletos = {c: sum(1 for r in por_estado[OK] if not r.datos.get(c))
-                   for c in CAMPOS_CLIENTE if c != "cliente"}
+    incompletos = {c: sum(1 for r in por_estado[OK] if not r.datos.get(c)) for c in CAMPOS_REVISADOS}
     return Metricas(len(ultimos), archivo.cantidad_filas(), por_estado, incompletos)
 
 

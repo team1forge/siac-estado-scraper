@@ -6,6 +6,7 @@ from siac_scraper.navegador.dom import buscar_en_frames, xpath_boton, xpath_opci
 from siac_scraper.siac import popups
 from siac_scraper.siac.busqueda import buscar_desplegable, seleccionar_tipo_busqueda
 from siac_scraper.siac.detalle import _primer_numero
+from siac_scraper.siac.estado_cuenta import leer_estado_cuenta
 from siac_scraper.siac.ficha import leer_datos_cliente
 from siac_scraper.siac.tablas import (esperar_primera_fila, leer_tablas, popup_sin_datos,
                                       tablas_sin_filas)
@@ -104,15 +105,64 @@ def test_primer_numero_dentro_de_la_modal(pagina):
 def test_leer_datos_cliente(pagina):
     d = pagina("""
       <table>
+        <tr><th>ID</th><th>Producto</th></tr>
+        <tr><td>Customer Id</td><td>12345678</td></tr>
         <tr><td>Cliente</td><td>EMPRESA DEMO S.A.C. ...</td></tr>
         <tr><td>Contacto</td><td>Ana Pérez</td></tr>
         <tr><td>Rep. Legal</td><td>Luis Gómez</td></tr>
         <tr><td>Tel. Referencia 1</td><td>014445555</td></tr>
         <tr><td>E-mail</td><td>contacto@demo.pe</td></tr>
       </table>""")
+    # el correo ya no se guarda
     assert leer_datos_cliente(d, 2) == {
-        "cliente": "EMPRESA DEMO S.A.C.", "contacto": "Ana Pérez", "representante_legal": "Luis Gómez",
-        "telefono": "014445555", "email": "contacto@demo.pe"}
+        "id_cliente": "12345678", "cliente": "EMPRESA DEMO S.A.C.", "contacto": "Ana Pérez",
+        "representante_legal": "Luis Gómez", "telefono": "014445555"}
+
+
+FICHA_CON_PESTANAS = """
+  <p><span>Estado de Cuenta</span> (un texto igual fuera de las pestañas)</p>
+  <ul class='nav nav-tabs'>
+    <li class='active'><a href='#cuenta' onclick="return mostrar('cuenta')">Datos de la Cuenta</a></li>
+    <li><a href='#estado' onclick="return mostrar('estado')"><span class='icono'></span> Estado de Cuenta</a></li>
+  </ul>
+  <div id='cuenta' class='panel'><table><tr><td>Cliente</td><td>ACME</td></tr></table></div>
+  <div id='estado' class='panel' style='display:none'>
+    <table><tr><td>Forma de Pago</td><td>Contado</td><td>Monto de Disputa</td><td>0.00</td>
+               <td>Deuda Castigada de Cliente</td><td><input disabled value='12.50'></td></tr></table>
+    <table><thead><tr><th>Nro</th><th>Detalle</th><th>Documento</th><th>Fec<br>Emisión</th><th>Cargo</th>
+                      <th>Importe Pendiente</th></tr></thead></table>
+    <div style='height:60px;overflow-y:scroll'><table><tbody id='movimientos'>
+      <tr><td colspan='6'>Cargando...</td></tr></tbody></table></div>
+  </div>
+  <script>
+    function mostrar(id) {
+      for (const p of document.querySelectorAll('.panel')) p.style.display = p.id === id ? 'block' : 'none';
+      if (id === 'estado') setTimeout(() => {                  // los movimientos llegan después (AJAX)
+        document.getElementById('movimientos').innerHTML =
+          "<tr><td>1</td><td>Factura</td><td><a href='#'>SB01-1</a></td><td>06/02/2026</td><td>441.84</td><td>0</td></tr>" +
+          "<tr><td>2</td><td>PAGO</td><td>0008826</td><td></td><td>0</td><td>0</td></tr>" +
+          "<tr><td>3</td><td>Factura</td><td><a href='#'>SB01-3</a></td><td>06/04/2026</td><td>310.53</td><td>310.53</td></tr>" +
+          "<tr><td>4</td><td>PAGO</td><td>0008994</td><td></td><td>0</td><td>0</td></tr>";
+      }, 700);
+      return false;
+    }
+  </script>"""
+
+
+def test_leer_estado_cuenta(pagina):
+    d = pagina(FICHA_CON_PESTANAS)
+    datos, problema = leer_estado_cuenta(d, 5)
+    assert problema == ""
+    assert {c: v for c, v in datos.items() if v} == {
+        "monto_disputa": "0.00", "deuda_castigada": "12.50", "factura": "SB01-3",
+        "factura_fec_emision": "06/04/2026", "factura_cargo": "310.53", "factura_importe_pendiente": "310.53"}
+
+
+def test_leer_estado_cuenta_sin_pestana(pagina):
+    d = pagina("<table><tr><td>Cliente</td><td>ACME</td></tr></table>")
+    datos, problema = leer_estado_cuenta(d, 1)
+    assert not any(datos.values())
+    assert problema == "estado de cuenta: no encontré la pestaña Estado de Cuenta"
 
 
 def test_cerrar_popup_vuelve_a_siac(chrome, tmp_path):

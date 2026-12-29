@@ -1,9 +1,11 @@
 """El lote con una sesión falsa: retomar desde el CSV y recuperarse de caídas del navegador."""
+import csv
+
 import pytest
 
 from siac_scraper import robot as modulo_robot
 from siac_scraper.config import Config
-from siac_scraper.resultados import FALLO, OK, Resultado
+from siac_scraper.resultados import FALLO, OK, SIN_DATOS, Resultado
 from siac_scraper.robot import Robot
 
 
@@ -53,6 +55,40 @@ def _consulta(monkeypatch, comportamiento):
 
 def _estados(robot):
     return [(r, x.estado) for r, x in robot.resultados.ultimo_por_ruc().items()]
+
+
+def _rucs_en(ruta):
+    """Los RUCs de un CSV de salida (sin el encabezado)."""
+    with open(ruta, newline="", encoding="utf-8-sig") as f:
+        return [fila[0] for fila in list(csv.reader(f))[1:]]
+
+
+def test_al_terminar_separa_validos_y_vacios(robot, monkeypatch, tmp_path):
+    _consulta(monkeypatch, lambda s, ruc: Resultado(ruc, SIN_DATOS if ruc == "2" else OK))
+    robot.ejecutar(["1", "2", "3"])
+    assert _rucs_en(tmp_path / "rucs_validos.csv") == ["1", "3"]
+    assert _rucs_en(tmp_path / "rucs_vacios.csv") == ["2"]
+
+
+def test_separa_tambien_si_se_interrumpe(robot, monkeypatch, tmp_path):
+    def comportamiento(s, ruc):
+        if ruc == "3":
+            raise KeyboardInterrupt           # Ctrl+C o la X de la pantalla de carga
+        return Resultado(ruc, SIN_DATOS if ruc == "2" else OK)
+    _consulta(monkeypatch, comportamiento)
+    with pytest.raises(KeyboardInterrupt):
+        robot.ejecutar(["1", "2", "3"])
+    assert _rucs_en(tmp_path / "rucs_validos.csv") == ["1"]
+    assert _rucs_en(tmp_path / "rucs_vacios.csv") == ["2"]
+
+
+def test_si_no_puede_separar_no_tapa_el_resultado(robot, monkeypatch, tmp_path):
+    def dividir_bloqueado(ruta):
+        raise PermissionError("rucs_validos.csv está abierto en Excel")
+    monkeypatch.setattr(modulo_robot, "dividir", dividir_bloqueado)
+    _consulta(monkeypatch, lambda s, ruc: Resultado(ruc, OK))
+    robot.ejecutar(["1"])                      # no lanza
+    assert _estados(robot) == [("1", OK)]
 
 
 def test_lote_completo(robot, monkeypatch):

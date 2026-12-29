@@ -3,10 +3,10 @@
 Es el único punto que conoce el flujo completo de un RUC::
 
     buscar -> popup -> (Consulta de Clientes: elegir RUC) -> ¿alerta? ¿vacío? ¿datos?
-           -> detalle de líneas -> número -> ficha del cliente
+           -> detalle de líneas -> número -> ficha del cliente -> pestaña Estado de Cuenta
 
 Cada paso vive en su propio módulo (``busqueda``, ``popups``, ``tablas``, ``detalle``,
-``ficha``); aquí solo se encadenan y se decide el estado final.
+``ficha``, ``estado_cuenta``); aquí solo se encadenan y se decide el estado final.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from siac_scraper.resultados import BLOQUEO, FALLO, OK, SIN_DATOS, Resultado
 from siac_scraper.siac import popups
 from siac_scraper.siac.busqueda import buscar
 from siac_scraper.siac.detalle import abrir_detalle, clic_primer_numero
+from siac_scraper.siac.estado_cuenta import leer_estado_cuenta
 from siac_scraper.siac.ficha import leer_datos_cliente
 from siac_scraper.siac.tablas import extraer_totales
 
@@ -122,9 +123,11 @@ def consultar_ruc(sesion, ruc) -> Resultado:
 
 
 def _leer_ficha(sesion, ruc, popup) -> Resultado:
-    """Del popup con líneas a la ficha: abre el detalle, clica el número y lee los datos.
+    """Del popup con líneas a la ficha: abre el detalle, clica el número y lee los datos del
+    cliente y los de su pestaña "Estado de Cuenta".
 
-    Devuelve OK si la ficha mostró el nombre del cliente; si no, FALLO con el paso que falló
+    Devuelve OK si la ficha mostró el nombre del cliente (aunque el estado de cuenta haya
+    quedado incompleto: lo que faltó va en ``detalle``); si no, FALLO con el paso que falló
     (y los datos parciales que se hayan leído).
     """
     d, t = sesion.driver, sesion.cfg.tiempos
@@ -134,7 +137,11 @@ def _leer_ficha(sesion, ruc, popup) -> Resultado:
     if not clic_primer_numero(d, sesion.handle_siac, t):
         return Resultado(ruc, FALLO, "el detalle no tenía número que clicar")
     datos = leer_datos_cliente(d, t.datos)
+    problema = ""
+    if datos.get("cliente"):
+        cuenta, problema = leer_estado_cuenta(d, t.estado_cuenta)
+        datos.update(cuenta)
     popups.cerrar_popup(d, h_detalle, sesion.handle_siac)   # el detalle, si sigue abierto
     if datos.get("cliente"):
-        return Resultado(ruc, OK, "", datos)
+        return Resultado(ruc, OK, problema, datos)
     return Resultado(ruc, FALLO, "la ficha del cliente no mostró el nombre", datos)

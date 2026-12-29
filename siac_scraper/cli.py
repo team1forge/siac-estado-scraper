@@ -6,7 +6,7 @@ Comandos::
     guardar-password           guarda la contraseña en el Administrador de credenciales
     verificar-password         prueba la contraseña guardada contra el portal
     metricas                   resumen del CSV de resultados
-    dividir                    separa el CSV en válidos y vacíos
+    dividir                    separa el CSV en válidos y vacíos (el robot lo hace solo al terminar)
 
 Los módulos pesados (Selenium, Tkinter, keyring) se importan dentro de cada comando, para
 que ``metricas`` o ``dividir`` funcionen aunque falten las dependencias de Windows.
@@ -57,7 +57,8 @@ def _parser():
     p = sub.add_parser("metricas", help="resumen del CSV: válidos / vacíos / bloqueados")
     p.add_argument("--salida", type=Path, help="CSV de resultados a resumir")
 
-    p = sub.add_parser("dividir", help="separar el CSV en rucs_validos.csv y rucs_vacios.csv")
+    p = sub.add_parser("dividir", help="separar el CSV en rucs_validos.csv y rucs_vacios.csv "
+                                       "(el robot lo hace solo al terminar)")
     p.add_argument("csv", nargs="?", type=Path, help="CSV a dividir (por defecto el de resultados)")
     return ap
 

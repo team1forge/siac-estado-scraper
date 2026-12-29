@@ -1,6 +1,6 @@
 # siac-scraper
 
-Robot que consulta RUCs en **SIAC Único** (portal de distribuidores de TIM) y guarda en un CSV los datos del cliente: razón social, contacto, representante legal, teléfono y correo.
+Robot que consulta RUCs en **SIAC Único** (portal de distribuidores de TIM) y guarda en un CSV los datos del cliente (ID de cliente, razón social, contacto, representante legal y teléfono) y, de su pestaña **Estado de Cuenta**, el monto de disputa, la deuda castigada y la factura más reciente.
 
 Funciona solo en **Windows**: usa `pywinauto` para teclear las credenciales en la ventana de autenticación de Windows, el Administrador de credenciales para la contraseña y Tkinter para la pantalla de carga. Las pruebas sí corren en cualquier sistema.
 
@@ -49,7 +49,7 @@ Si la ejecución se corta, vuelve a lanzar el mismo comando: retoma desde el úl
 | `python -m siac_scraper guardar-password --portal` | Guarda una contraseña aparte para el portal (ver Configuración). |
 | `python -m siac_scraper verificar-password` | Prueba la contraseña guardada contra el portal. |
 | `python -m siac_scraper metricas` | Resumen del CSV: válidos, vacíos (por falta de datos o fallo) y bloqueados. |
-| `python -m siac_scraper dividir` | Separa el CSV en `rucs_validos.csv` y `rucs_vacios.csv`. |
+| `python -m siac_scraper dividir` | Separa el CSV en `rucs_validos.csv` y `rucs_vacios.csv` (el robot ya lo hace solo al terminar; sirve para repetirlo a mano). |
 
 `python -m siac_scraper ejecutar --help` muestra todas las opciones.
 
@@ -58,15 +58,27 @@ Si la ejecución se corta, vuelve a lanzar el mismo comando: retoma desde el úl
 `datos/resultado_rucs.csv` (UTF-8 con BOM, para que Excel muestre bien las tildes), con las columnas:
 
 ```
-ruc, estado_ruc, cliente, contacto, representante_legal, telefono, email, estado, detalle
+ruc, estado_ruc, id_cliente, cliente, contacto, representante_legal, telefono,
+monto_disputa, deuda_castigada, factura, factura_fec_registro, factura_fec_emision,
+factura_fec_venc, factura_cargo, factura_abono, factura_importe_pendiente,
+factura_monto_reclamado, estado, detalle
 ```
+
+`id_cliente` es el ID del cliente en la ficha de SIAC (las etiquetas que se buscan están en `selectores.py`; si sale vacío, ver Problemas comunes). `monto_disputa` y `deuda_castigada` son los montos de la pestaña Estado de Cuenta. `factura` (el documento) y las columnas `factura_*` son de la **factura más reciente** de esa pestaña: entre las filas cuyo Detalle es "Factura" (los pagos se ignoran), la de Fec Emisión más reciente, sin importar el orden en que SIAC muestre la tabla.
 
 | `estado` | `estado_ruc` | Significado |
 |---|---|---|
-| `OK` | `VALIDO` | Se leyó la ficha del cliente. |
+| `OK` | `VALIDO` | Se leyó la ficha del cliente. Si algo del estado de cuenta no se pudo leer, queda vacío y `detalle` dice qué (ej. `estado de cuenta: sin facturas`). |
 | `SIN_DATOS` | `VACIO` | SIAC no tiene datos para ese RUC. |
 | `FALLO` | `VACIO` | El robot no pudo completar la consulta (en `detalle` está el motivo). |
 | `BLOQUEO` | `BLOQUEADO` | SIAC respondió "No está autorizado". |
+
+Cada vez que el robot se detiene (termine, se caiga o lo interrumpas) separa el CSV en dos archivos en la misma carpeta, con todas las columnas:
+
+- `rucs_validos.csv`: los RUCs `VALIDO`.
+- `rucs_vacios.csv`: los `VACIO` y los `BLOQUEADO`.
+
+Cada RUC aparece una sola vez, con su último resultado: si primero falló y al volver a consultarlo salió bien, queda solo en válidos. Los dos archivos se reescriben enteros cada vez; si alguno está abierto en Excel no se pueden reescribir, y el log lo avisa (ciérralo y ejecuta `python -m siac_scraper dividir`).
 
 Si el navegador se cae, el robot lo abre de nuevo y retoma desde el último RUC guardado. Si el mismo RUC tumba el navegador `max_caidas_por_ruc` veces, lo guarda como `FALLO` y sigue; tras `max_reinicios_sin_avance` reinicios seguidos sin guardar nada, se detiene.
 
@@ -82,7 +94,7 @@ Está en [siac_scraper/config.py](siac_scraper/config.py), agrupada por tema:
 | `Tiempos` | Todas las esperas, en segundos. Súbelas si la red está lenta o hay muchos `FALLO`. |
 | `Lote` | Excel, hoja, columna, CSV de salida, límites de reinicio y la pantalla de carga. |
 
-Los textos con los que el robot reconoce las pantallas de SIAC (títulos de popups, mensajes de alerta, etiquetas de la ficha) están en [siac_scraper/siac/selectores.py](siac_scraper/siac/selectores.py). Si SIAC cambia un texto, normalmente basta con tocar ese archivo.
+Los textos con los que el robot reconoce las pantallas de SIAC (títulos de popups, mensajes de alerta, etiquetas de la ficha, columnas de la tabla de facturas) están en [siac_scraper/siac/selectores.py](siac_scraper/siac/selectores.py). Si SIAC cambia un texto, normalmente basta con tocar ese archivo.
 
 ## Cómo está organizado
 
@@ -107,6 +119,7 @@ siac_scraper/
 │   ├── tablas.py         tablas de servicios (Total Activas / No Activas)
 │   ├── detalle.py        fila a clicar -> detalle de líneas -> número
 │   ├── ficha.py          datos del cliente
+│   ├── estado_cuenta.py  pestaña Estado de Cuenta: montos y factura más reciente
 │   ├── consulta.py       un RUC de principio a fin
 │   └── selectores.py     textos y patrones de SIAC
 └── ui/
@@ -114,7 +127,7 @@ siac_scraper/
     └── formato.py
 ```
 
-El flujo de cada RUC: `robot.py` llama a `consulta.consultar_ruc()`, que busca el RUC, espera el popup, decide qué mostró (datos, vacío, varios clientes o alerta), abre el detalle de líneas y lee la ficha. Después `robot.py` guarda la fila y le pide a `sesion.py` que cierre todo y reabra SIAC para el siguiente.
+El flujo de cada RUC: `robot.py` llama a `consulta.consultar_ruc()`, que busca el RUC, espera el popup, decide qué mostró (datos, vacío, varios clientes o alerta), abre el detalle de líneas, lee la ficha y luego su pestaña Estado de Cuenta. Después `robot.py` guarda la fila y le pide a `sesion.py` que cierre todo y reabra SIAC para el siguiente.
 
 ## Pruebas
 
@@ -133,6 +146,7 @@ No necesitan VPN ni Windows. Si hay Chrome instalado, una parte prueba los selec
 | La ventana de credenciales queda incompleta o rechaza la contraseña. | Prueba con `verificar-password`; si la contraseña es correcta, sube `pausa_tecla` y `espera_foco`. |
 | "No se pudo conectar" o el portal no carga. | La VPN no está conectada. |
 | Muchos `FALLO` seguidos. | Sube los `Tiempos` y revisa el motivo en la columna `detalle`; con `--debug` se ve qué encuentra el robot. |
+| `id_cliente` sale vacío (`metricas` muestra "Válidos sin: id_cliente ..."). | Mira cómo se llama la etiqueta del ID en la ficha del cliente y agrega ese texto, en minúsculas y sin tildes, a `"id_cliente"` en `ETIQUETAS_CLIENTE` de [selectores.py](siac_scraper/siac/selectores.py). |
 
 ## Seguridad
 
