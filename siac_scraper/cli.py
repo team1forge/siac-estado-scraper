@@ -70,6 +70,14 @@ def _configurar_log(debug=False):
         log.setLevel(logging.DEBUG)
 
 
+def _primer_excel(lote):
+    """El Excel de entrada, venga como ``excel`` (uno) o ``excels`` (lista); None si no hay."""
+    excel = getattr(lote, "excel", None) or getattr(lote, "excels", None)
+    if isinstance(excel, (list, tuple)):
+        excel = excel[0] if excel else None
+    return excel
+
+
 def _config_desde_args(args) -> Config:
     """La configuración por defecto, con lo que se haya pasado por línea de comandos encima.
 
@@ -88,7 +96,9 @@ def _config_desde_args(args) -> Config:
     elif getattr(args, "comando", None) == "ejecutar" and not getattr(args, "ruc", None):
         # cada Excel guarda en su propia carpeta: datos/DATANOVIEMBRE26.xlsx -> datos/DATANOVIEMBRE26/
         # (así un mes nuevo no se mezcla con el anterior ni hay que mover archivos a mano)
-        lote.resultados = lote.resultados.parent / Path(lote.excel).stem / lote.resultados.name
+        excel = _primer_excel(lote)
+        if excel:
+            lote.resultados = lote.resultados.parent / Path(excel).stem / lote.resultados.name
     if getattr(args, "navegador", None):
         nav.nombre = args.navegador
     if getattr(args, "sin_pantalla", False):

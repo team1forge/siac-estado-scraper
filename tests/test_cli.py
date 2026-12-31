@@ -22,3 +22,11 @@ def test_salida_explicita_manda():
 
 def test_metricas_no_cambia_la_ruta():
     assert _cfg("metricas").lote.resultados.parent.name == "datos"
+
+
+def test_lote_con_varios_excels():
+    from types import SimpleNamespace
+    from siac_scraper.cli import _primer_excel
+    assert _primer_excel(SimpleNamespace(excels=[Path("datos/A.xlsx"), Path("datos/B.xlsx")])) == Path("datos/A.xlsx")
+    assert _primer_excel(SimpleNamespace(excels=[])) is None
+    assert _primer_excel(SimpleNamespace(excel=Path("X.xlsx"))) == Path("X.xlsx")
