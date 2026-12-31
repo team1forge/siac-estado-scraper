@@ -55,7 +55,7 @@ Si la ejecución se corta, vuelve a lanzar el mismo comando: retoma desde el úl
 
 ## Resultado
 
-`datos/resultado_rucs.csv` (UTF-8 con BOM, para que Excel muestre bien las tildes), con las columnas:
+`datos/<nombre del Excel>/resultado_rucs.csv` (por ejemplo `datos/DATANOVIEMBRE26/` para `DATANOVIEMBRE26.xlsx`; cada Excel en su carpeta, sin mover nada a mano; UTF-8 con BOM, para que Excel muestre bien las tildes), con las columnas:
 
 ```
 ruc, estado_ruc, id_cliente, cliente, contacto, representante_legal, telefono,

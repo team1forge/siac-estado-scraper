@@ -43,7 +43,7 @@ def _parser():
     p.add_argument("--hoja", type=_hoja, help="índice o nombre de la hoja (por defecto la primera)")
     p.add_argument("--columna", type=_hoja, help="nombre o índice de la columna de RUCs (por defecto se detecta)")
     p.add_argument("--ruc", nargs="+", metavar="RUC", help="consultar solo estos RUCs en vez del Excel")
-    p.add_argument("--salida", type=Path, help="CSV de resultados (por defecto datos/resultado_rucs.csv)")
+    p.add_argument("--salida", type=Path, help="CSV de resultados (por defecto datos/<nombre del Excel>/resultado_rucs.csv)")
     p.add_argument("--navegador", choices=("chrome", "edge"))
     p.add_argument("--sin-pantalla", action="store_true", help="sin la ventana de progreso")
     p.add_argument("--mantener-abierto", action="store_true", help="no cerrar el navegador al terminar")
@@ -85,6 +85,10 @@ def _config_desde_args(args) -> Config:
         lote.columna = args.columna
     if getattr(args, "salida", None):
         lote.resultados = args.salida
+    elif getattr(args, "comando", None) == "ejecutar" and not getattr(args, "ruc", None):
+        # cada Excel guarda en su propia carpeta: datos/DATANOVIEMBRE26.xlsx -> datos/DATANOVIEMBRE26/
+        # (así un mes nuevo no se mezcla con el anterior ni hay que mover archivos a mano)
+        lote.resultados = lote.resultados.parent / Path(lote.excel).stem / lote.resultados.name
     if getattr(args, "navegador", None):
         nav.nombre = args.navegador
     if getattr(args, "sin_pantalla", False):
