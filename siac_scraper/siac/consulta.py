@@ -137,6 +137,17 @@ def _leer_ficha(sesion, ruc, popup) -> Resultado:
     if not clic_primer_numero(d, sesion.handle_siac, t):
         return Resultado(ruc, FALLO, "el detalle no tenía número que clicar")
     datos = leer_datos_cliente(d, t.datos)
+    if not datos.get("cliente"):
+        # Con productos fijos (FTTH) SIAC no abre la ficha: muestra "Usted no está autorizado
+        # para consultar este tipo de producto" en una ventana aparte. Es falta de permiso del
+        # usuario, no un fallo del robot: reintentar no sirve.
+        h_alerta, mensaje = popups.buscar_ventana_alerta(
+            d, excluir=(sesion.handle_siac, sesion.handle_portal, popup, h_detalle))
+        if h_alerta:
+            log.info("%s: al abrir la línea salió la alerta %r; lo guardo como %s.", ruc, mensaje, BLOQUEO)
+            popups.aceptar_alerta(d, h_alerta, t)
+            popups.cerrar_popup(d, h_detalle, sesion.handle_siac)
+            return Resultado(ruc, BLOQUEO, f"línea sin permiso de consulta: {mensaje}"[:200], datos)
     problema = ""
     if datos.get("cliente"):
         cuenta, problema = leer_estado_cuenta(d, t.estado_cuenta)
